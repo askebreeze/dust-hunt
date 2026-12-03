@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Blender working files (the sprites in src/dusthunt/assets are committed)
+*.blend
+*.blend1
+
+# Personal data – never commit these. Dust Hunt keeps them in ~/.dusthunt,
+# but they may end up here if you run things from the repository folder.
+.roborock
+*.roborock*
+settings.json
+rc_mapping.json
+highscores.json
+floorplan_cache.json
+ar_calibration*.json
+map3d.html
+map.png
+recordings/
+photos/
+*.mp4
+*.wav
+
+# macOS
+.DS_Store

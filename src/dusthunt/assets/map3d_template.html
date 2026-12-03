@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home in 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161c; color: #e8eaf0;
+    font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  #ui { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; z-index: 2; }
+  #ui h1 { font-size: 16px; font-weight: 600; margin: 0 8px 0 0; }
+  button { background: #262a35; color: #e8eaf0; border: 1px solid #3a4050; border-radius: 8px;
+    padding: 7px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #5a6275; }
+  button.on { background: #3d6fd6; border-color: #3d6fd6; }
+  #info { position: absolute; bottom: 12px; left: 12px; right: 12px; color: #9aa1b2; font-size: 12px; z-index: 2; }
+  .label { background: rgba(20, 22, 28, .78); color: #fff; padding: 3px 9px; border-radius: 10px;
+    font-size: 12px; white-space: nowrap; border-left: 4px solid var(--c); }
+  .label small { color: #aab1c2; margin-left: 4px; }
+  .obst { background: rgba(255, 140, 60, .9); color: #111; padding: 1px 6px; border-radius: 8px; font-size: 11px; }
+  #live { margin-left: auto; display: flex; align-items: center; gap: 7px; color: #c9cedb; font-size: 13px; }
+  #live .dot { width: 9px; height: 9px; border-radius: 50%; background: #45e07a; box-shadow: 0 0 8px #45e07a; }
+  #live .dot.off { background: #e05a45; box-shadow: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="ui">
+  <h1>Home in 3D</h1>
+  <button id="b-over">Overview</button>
+  <button id="b-high">Tall walls</button>
+  <button id="b-path" class="on">Cleaning path</button>
+  <button id="b-robot">Robot's view</button>
+  <button id="b-follow" hidden>Follow robot</button>
+  <span id="live"></span>
+</div>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+const D = __DATA__;
+const S = D.px;                 // metres per map pixel
+const WALL_H = 2.4, LOW_H = 1.0, INNER_H = 0.8, FURN_H = 0.45;
+const W = D.w * S, L = D.h * S;
+const [bx0, by0, bx1, by1] = D.bounds;
+const center = new THREE.Vector3(((bx0 + bx1) / 2 + 0.5) * S, 0, -((by0 + by1) / 2 + 0.5) * S);
+const size = Math.max(bx1 - bx0, by1 - by0) * S;
+const pt = (p, h = 0) => new THREE.Vector3(p[0] * S, h, -p[1] * S);
+
+// --- Setup -------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const labels = new CSS2DRenderer();
+labels.setSize(innerWidth, innerHeight);
+Object.assign(labels.domElement.style, { position: 'absolute', top: '0', pointerEvents: 'none' });
+document.body.appendChild(labels.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161c);
+scene.fog = new THREE.Fog(0x14161c, size * 2.5, size * 5);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.02, 300);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2 - 0.05;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x30343f, 1.1));
+scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(center.x + size * 0.4, size * 0.9, center.z + size * 0.6);
+sun.target.position.copy(center);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 0.1, far: size * 3 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+
+// --- Ground and floor -----------------------------------------------------
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(size * 8, size * 8),
+  new THREE.MeshStandardMaterial({ color: 0x1b1e26, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(center.x, -0.01, center.z);
+ground.receiveShadow = true;
+scene.add(ground);
+
+const tex = new THREE.TextureLoader().load(D.floor);
+tex.magFilter = THREE.NearestFilter;
+tex.colorSpace = THREE.SRGBColorSpace;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, L),
+  new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.85 }));
+floor.rotation.x = -Math.PI / 2;
+floor.position.set(W / 2, 0, -L / 2);
+floor.receiveShadow = true;
+scene.add(floor);
+
+// --- Walls and furniture (blocks per row, drawn as instances) ----------
+function blocks(list, height, color) {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  geo.translate(0, 0.5, 0);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.75 }), list.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  list.forEach(([x, y, n], i) => {
+    m.compose(new THREE.Vector3((x + n / 2) * S, 0, -(y + 0.5) * S), q, new THREE.Vector3(n * S, height, S));
+    mesh.setMatrixAt(i, m);
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+const walls = blocks(D.walls, WALL_H, 0xe9e6df);
+blocks(D.inner, INNER_H, 0x9a948a);
+blocks(D.furniture, FURN_H, 0x6f7584);
+
+// --- Room names ------------------------------------------------------------
+const roomLabels = D.rooms.map(r => {
+  const div = document.createElement('div');
+  div.className = 'label';
+  div.style.setProperty('--c', r.color);
+  div.innerHTML = `${r.name}<small>${r.area.toFixed(1).replace('.', ',')} m²</small>`;
+  const obj = new CSS2DObject(div);
+  obj.position.set((r.x + 0.5) * S, 0.3, -(r.y + 0.5) * S);
+  scene.add(obj);
+  return obj;
+});
+
+// --- Dock, robot, obstacles ----------------------------------------
+if (D.charger) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1), new THREE.MeshStandardMaterial({ color: 0x2b2f3a }));
+  base.position.y = 0.05;
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.012),
+    new THREE.MeshStandardMaterial({ color: 0x45e07a, emissive: 0x45e07a, emissiveIntensity: 2 }));
+  led.position.set(0, 0.09, 0.051);
+  base.castShadow = true;
+  g.add(base, led);
+  g.position.copy(pt(D.charger.p));
+  scene.add(g);
+}
+// The robot: its front (bumper) points along local +x, the angle a comes from the map
+const robotGroup = new THREE.Group();
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.3, 48),
+  new THREE.MeshBasicMaterial({ color: 0x5aaaff, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+{
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.095, 48),
+    new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.4 }));
+  body.position.y = 0.0475;
+  const lidar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 32),
+    new THREE.MeshStandardMaterial({ color: 0x9aa1b2 }));
+  lidar.position.y = 0.11;
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.22),
+    new THREE.MeshStandardMaterial({ color: 0x2b2f3a }));
+  bumper.position.set(0.155, 0.045, 0);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.012;
+  body.castShadow = lidar.castShadow = true;
+  robotGroup.add(body, lidar, bumper, ring);
+  robotGroup.visible = !!D.robot;
+  if (D.robot) {
+    robotGroup.position.copy(pt(D.robot.p));
+    robotGroup.rotation.y = THREE.MathUtils.degToRad(D.robot.a);
+  }
+  scene.add(robotGroup);
+}
+D.obstacles.forEach(o => {
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff8c3c }));
+  ball.position.copy(pt(o.p, 0.05));
+  scene.add(ball);
+  const div = document.createElement('div');
+  div.className = 'obst';
+  div.textContent = o.label;
+  const obj = new CSS2DObject(div);
+  obj.position.copy(pt(o.p, 0.2));
+  scene.add(obj);
+});
+
+// --- Cleaning path ------------------------------------------------------------
+const pathGroup = new THREE.Group();
+const pathMat = new THREE.LineBasicMaterial({ color: 0x7dcfff, transparent: true, opacity: 0.85 });
+function setPath(segments) {
+  pathGroup.children.forEach(l => l.geometry.dispose());
+  pathGroup.clear();
+  segments.forEach(seg => {
+    pathGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(seg.map(p => pt(p, 0.015))), pathMat));
+  });
+}
+setPath(D.path);
+scene.add(pathGroup);
+
+// Robot's view: the whole path as one long route
+const route = [];
+D.path.flat().forEach(p => {
+  const v = pt(p, 0.09);
+  if (!route.length || route[route.length - 1].distanceTo(v) > 0.01) route.push(v);
+});
+const dist = [0];
+for (let i = 1; i < route.length; i++) dist.push(dist[i - 1] + route[i].distanceTo(route[i - 1]));
+const routeLen = dist[dist.length - 1] || 0;
+function along(d) {
+  d = Math.max(0, Math.min(routeLen, d));
+  let i = 1;
+  while (i < dist.length - 1 && dist[i] < d) i++;
+  const t = (d - dist[i - 1]) / ((dist[i] - dist[i - 1]) || 1);
+  return route[i - 1].clone().lerp(route[i], t);
+}
+
+// --- Camera and buttons ---------------------------------------------------
+const overviewPos = center.clone().add(new THREE.Vector3(size * 0.15, size * 0.95, size * 0.75));
+let tween = null;
+function flyTo(pos, target, ms = 900) {
+  tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, start: performance.now(), ms };
+}
+camera.position.copy(overviewPos);
+controls.target.copy(center);
+
+const $ = id => document.getElementById(id);
+let high = false, highBeforeRobot = false, robotMode = false, robotD = 0;
+const look = new THREE.Vector3();
+
+function setHigh(v) {
+  high = v;
+  walls.scale.y = high ? 1 : LOW_H / WALL_H;
+  $('b-high').classList.toggle('on', high);
+}
+setHigh(false);
+function setRobot(v) {
+  const was = robotMode;
+  robotMode = v && routeLen > 0;
+  $('b-robot').classList.toggle('on', robotMode);
+  labels.domElement.style.display = robotMode ? 'none' : '';
+  controls.enabled = !robotMode;
+  camera.fov = robotMode ? 75 : 50;
+  camera.updateProjectionMatrix();
+  if (robotMode && !was) {
+    highBeforeRobot = high;
+    setHigh(true);
+    robotD = 0;
+    camera.position.copy(along(0));
+    look.copy(along(0.5));
+  } else if (!robotMode && was) {
+    setHigh(highBeforeRobot);
+    flyTo(overviewPos.clone(), center.clone());
+  }
+}
+$('b-over').onclick = () => { setRobot(false); flyTo(overviewPos.clone(), center.clone()); };
+$('b-high').onclick = () => setHigh(!high);
+$('b-path').onclick = () => { pathGroup.visible = !pathGroup.visible; $('b-path').classList.toggle('on', pathGroup.visible); };
+$('b-robot').onclick = () => setRobot(!robotMode);
+if (!routeLen) $('b-robot').disabled = true;
+if (location.hash === '#robot') setRobot(true);
+
+const total = D.rooms.reduce((a, r) => a + r.area, 0);
+$('info').textContent = `${D.live ? 'Live from the vacuum' : 'Map from the vacuum ' + D.made} · ` +
+  `${D.rooms.length} rooms, ${total.toFixed(0)} m² of floor the robot reaches · ` +
+  `Drag to rotate, scroll to zoom, right-drag or two-finger drag to pan`;
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  labels.setSize(innerWidth, innerHeight);
+});
+
+// --- Live mode (when served by dusthunt-livemap) --------------------------------
+const liveTarget = new THREE.Vector3();
+let liveYaw = 0, haveLive = false, follow = false, lastPathKey = '';
+if (D.live) {
+  $('b-follow').hidden = false;
+  $('b-follow').onclick = () => { follow = !follow; $('b-follow').classList.toggle('on', follow); };
+  async function poll() {
+    try {
+      const s = await (await fetch('/live.json', { cache: 'no-store' })).json();
+      if (!s.ok) throw new Error(s.error);
+      if (s.robot) {
+        liveTarget.copy(pt(s.robot.p));
+        liveYaw = THREE.MathUtils.degToRad(s.robot.a);
+        if (!haveLive) { robotGroup.position.copy(liveTarget); robotGroup.rotation.y = liveYaw; }
+        haveLive = true;
+        robotGroup.visible = true;
+      }
+      const last = s.path.length ? s.path[s.path.length - 1] : [];
+      const key = s.path.length + ':' + last.length + ':' + (last.length ? last[last.length - 1].join(',') : '');
+      if (key !== lastPathKey) { setPath(s.path); lastPathKey = key; }
+      const batt = s.battery != null ? ` · ${s.battery} %` : '';
+      $('live').innerHTML = `<span class="dot"></span>Live · ${s.state}${batt}`;
+    } catch (e) {
+      $('live').innerHTML = '<span class="dot off"></span>No contact with the vacuum';
+    }
+  }
+  poll();
+  setInterval(poll, 1000);
+}
+
+// --- Animation -------------------------------------------------------------
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (haveLive) {
+    const k = 1 - Math.exp(-dt * 5);
+    const before = robotGroup.position.clone();
+    robotGroup.position.lerp(liveTarget, k);
+    const turn = ((liveYaw - robotGroup.rotation.y + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    robotGroup.rotation.y += turn * k;
+    if (follow && !robotMode) {
+      const shift = robotGroup.position.clone().sub(controls.target).multiplyScalar(k);
+      controls.target.add(shift);
+      camera.position.add(shift);
+    }
+    const pulse = (performance.now() / 1000) % 1.6 / 1.6;
+    ring.scale.setScalar(1 + pulse * 1.6);
+    ring.material.opacity = 0.8 * (1 - pulse);
+  }
+  if (tween) {
+    const k = Math.min(1, (performance.now() - tween.start) / tween.ms);
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    camera.position.lerpVectors(tween.p0, tween.p1, e);
+    controls.target.lerpVectors(tween.t0, tween.t1, e);
+    if (k >= 1) tween = null;
+  }
+  if (robotMode) {
+    robotD += dt * 0.6;                       // 0.6 m/s, a bit faster than the robot
+    if (robotD >= routeLen) { setRobot(false); }
+    else {
+      camera.position.copy(along(robotD));
+      look.lerp(along(robotD + 0.5), 0.08);
+      camera.lookAt(look);
+    }
+  } else {
+    controls.update();
+  }
+  renderer.render(scene, camera);
+  labels.render(scene, camera);
+});
+</script>
+</body>
+</html>

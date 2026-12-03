@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dusthunt"
+version = "0.1.0"
+description = "FPV driving, AR games, a drone-style OSD and 3D maps for Roborock robot vacuums"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "askebreeze", email = "askebris@gmail.com" }]
+keywords = ["roborock", "robot vacuum", "fpv", "osd", "augmented reality", "game", "pygame", "edgetx"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: X11 Applications",
+    "Environment :: MacOS X",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Games/Entertainment",
+    "Topic :: Home Automation",
+]
+dependencies = [
+    # 7.x: Dust Hunt uses parts of python-roborock (CLI context, device manager) that may change in 8.0
+    "python-roborock[cli]>=7.37,<8",
+    "pygame-ce>=2.5",
+    "aiortc>=1.9",
+    "Pillow>=10",
+    "aiohttp>=3.9",
+]
+
+[project.urls]
+Homepage = "https://github.com/askebreeze/dust-hunt"
+Issues = "https://github.com/askebreeze/dust-hunt/issues"
+
+[project.scripts]
+dusthunt = "dusthunt.game:run"
+dusthunt-vertical = "dusthunt.vertical:run"
+dusthunt-fpv = "dusthunt.fpv:run"
+dusthunt-login = "dusthunt.login:run"
+dusthunt-rc-setup = "dusthunt.rc_setup:run"
+dusthunt-map3d = "dusthunt.map3d:run"
+dusthunt-livemap = "dusthunt.livemap:run"
+dusthunt-camera-test = "dusthunt.camera:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dusthunt = ["assets/*.html", "assets/sprites/*.png"]
