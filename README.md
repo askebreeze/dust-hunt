@@ -10,10 +10,15 @@ your actual floor plan, record clips for Reels/TikTok, and explore your home as 
 > This is an unofficial hobby project built on the community library
 > [python-roborock](https://github.com/Python-roborock/python-roborock). Use it at your own risk.
 
-<!-- Add your own screenshots to docs/images/ and uncomment:
-![FPV view with OSD](docs/images/fpv.png)
-![Dust Hunt AR](docs/images/ar.png)
--->
+| FPV with drone OSD | Dust Hunt on the floor plan |
+| --- | --- |
+| ![FPV view with a Betaflight-style OSD](docs/images/fpv.png) | ![Dust Hunt map mode with dust bunnies](docs/images/map.png) |
+| ![Mode menu](docs/images/menu.png) | ![Settings menu](docs/images/settings.png) |
+
+<img src="docs/images/ar_vertical.png" alt="Dust Hunt AR in 9:16 portrait format" width="270" align="right">
+
+*Screenshots show a made-up apartment and a synthetic camera image, generated with
+`python tools/make_screenshots.py`. On the right: AR mode in 9:16 format.*
 
 ## Features
 
@@ -149,7 +154,14 @@ default font, and the login code is typed in the terminal. Please report what wo
 - **Left/right swapped** – Settings → Invert left/right.
 - **Program hangs on exit** – please open an issue with the console output.
 
-## Rebuilding the 3D figures
+## Rebuilding the screenshots and 3D figures
+
+The README screenshots come from a made-up apartment, so no real home is shown:
+
+```bash
+python tools/make_screenshots.py
+```
+
 
 The dust bunny, dust, Super Suction and robot sprites are made with Blender from a script:
 

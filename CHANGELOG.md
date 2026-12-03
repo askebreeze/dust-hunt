@@ -18,3 +18,4 @@ First public release.
 - 3D map and live 3D map of the home in the browser.
 - Automatic adaptation to the robot model (remote control, camera, suction levels); `--robot` selection.
 - Blender‑made sprites for the dust bunnies, dust, Super Suction and robot.
+- README screenshots generated from a made‑up apartment (`tools/make_screenshots.py`).
